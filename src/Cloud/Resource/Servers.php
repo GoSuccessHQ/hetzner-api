@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GoSuccess\Hetzner\Cloud\Resource;
 
+use Generator;
 use GoSuccess\Hetzner\Cloud\Model\Action;
 use GoSuccess\Hetzner\Cloud\Model\CreatedImage;
 use GoSuccess\Hetzner\Cloud\Model\CreatedServer;
@@ -14,6 +15,7 @@ use GoSuccess\Hetzner\Cloud\Model\Server;
 use GoSuccess\Hetzner\Exception\NotFoundException;
 use GoSuccess\Hetzner\Http\Method;
 use GoSuccess\Hetzner\Json;
+use GoSuccess\Hetzner\Page;
 use SensitiveParameter;
 
 /**
@@ -198,6 +200,33 @@ final class Servers extends Listing
         unset($data['root_password']);
 
         return new RebuiltServer(Action::fromJson(Json::object($data, 'action', ''), 'action'), $rootPassword);
+    }
+
+    /**
+     * One page of the server's actions; filters `status` and `sort` (e.g.
+     * `['status' => 'running', 'sort' => 'id:desc']`). When the answer to a
+     * request is lost, look here before sending it again.
+     *
+     * @param int                                    $perPage At most 50.
+     * @param array<string, string|int|list<string>> $filters
+     *
+     * @return Page<Action>
+     */
+    public function listActions(int $id, int $page = 1, int $perPage = 25, array $filters = []): Page
+    {
+        return $this->connection->page(self::PATH . "/{$id}/actions", 'actions', [...$filters, 'page' => $page, 'per_page' => $perPage], Action::fromJson(...));
+    }
+
+    /**
+     * Every action of the server, page by page; filters as in listActions().
+     *
+     * @param array<string, string|int|list<string>> $filters
+     *
+     * @return Generator<int, Action>
+     */
+    public function allActions(int $id, array $filters = []): Generator
+    {
+        return $this->connection->pages(self::PATH . "/{$id}/actions", 'actions', $filters, Action::fromJson(...));
     }
 
     protected function map(array $data, string $path): Server

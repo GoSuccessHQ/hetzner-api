@@ -18,7 +18,7 @@ $cloud = new HetznerCloud($token);
 | `placementGroups()` | `list_placement_groups` |
 | `sshKeys()` | `list_ssh_keys` |
 | `pricing()` | `get_pricing` |
-| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server` |
+| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server`, `list_server_actions` |
 | `firewalls()` | `list_firewalls`, `get_firewall`, `create_firewall`, `set_firewall_rules`, `apply_firewall_to_resources`, `remove_firewall_from_resources`, `delete_firewall` |
 | `actions()` | `get_action`, and `wait()` |
 
@@ -66,6 +66,22 @@ may ignore it), `powerOff`, `powerOn`, `reset` (hard reset, for a system that
 no longer answers) and `changeType($id, $type, $upgradeDisk)`. A type change needs a stopped server and a type with the same
 `storage_type` and an equal or bigger disk; with `$upgradeDisk` false the disk
 keeps its size, so the type can be downgraded later.
+
+`servers()->listActions($id, $page, $perPage, $filters)` and
+`servers()->allActions($id, $filters)` list a server's actions, filtered by
+`status` and sorted by `sort`. Since a `POST` is never retried, a request whose
+answer was lost may or may not have reached Hetzner; look at the server's
+actions before sending it again.
+
+```php
+$running = iterator_to_array($cloud->servers()->allActions($id, ['status' => 'running']), false);
+
+foreach ($running as $action) {
+    if ($action->command === 'rebuild_server') {
+        $cloud->actions()->wait($action, timeout: 1800.0);
+    }
+}
+```
 
 ## Snapshots and rebuilds
 
