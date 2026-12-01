@@ -13,12 +13,12 @@ $cloud = new HetznerCloud($token);
 |---|---|
 | `locations()` | `list_locations`, `get_location` |
 | `serverTypes()` | `list_server_types` |
-| `images()` | `list_images` |
+| `images()` | `list_images`, `get_image`, `delete_image` |
 | `networks()` | `list_networks` |
 | `placementGroups()` | `list_placement_groups` |
 | `sshKeys()` | `list_ssh_keys` |
 | `pricing()` | `get_pricing` |
-| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type` |
+| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server` |
 | `firewalls()` | `list_firewalls`, `get_firewall`, `create_firewall`, `set_firewall_rules`, `apply_firewall_to_resources`, `remove_firewall_from_resources`, `delete_firewall` |
 | `actions()` | `get_action`, and `wait()` |
 
@@ -66,6 +66,46 @@ may ignore it), `powerOff`, `powerOn`, `reset` (hard reset, for a system that
 no longer answers) and `changeType($id, $type, $upgradeDisk)`. A type change needs a stopped server and a type with the same
 `storage_type` and an equal or bigger disk; with `$upgradeDisk` false the disk
 keeps its size, so the type can be downgraded later.
+
+## Snapshots and rebuilds
+
+`createSnapshot($id, $description, $labels)` copies the server's disk into an
+image of type `snapshot`. It is independent of the server, survives its
+deletion and is billed per GB (`$image->imageSize`). The server should be off
+first, or the disk may be inconsistent and the image unreadable; the action of
+`shutdown` only says that the request was sent, so wait for the status `off`
+and fall back to `powerOff`. Wait for the snapshot's action before relying on
+the image. `rebuild($id, $image)` overwrites the disk
+with an image (its ID or name); Hetzner powers the server off first, and
+`rootPassword` is set only when no SSH keys are used.
+
+```php
+$cloud->servers()->shutdown($id);
+
+for ($tries = 0; $cloud->servers()->get($id)?->status !== 'off' && $tries < 30; $tries++) {
+    sleep(2);
+}
+
+if ($cloud->servers()->get($id)?->status !== 'off') {
+    $cloud->actions()->wait($cloud->servers()->powerOff($id), timeout: 120.0);
+}
+
+$snapshot = $cloud->servers()->createSnapshot($id, 'before upgrade', ['purpose' => 'rollback']);
+$cloud->actions()->wait($snapshot->action, timeout: 1800.0);
+
+// Roll back.
+$cloud->actions()->wait($cloud->servers()->rebuild($id, $snapshot->image->id)->action, timeout: 1800.0);
+
+// Clean up: collect first, since deleting while paging would skip entries.
+$snapshots = iterator_to_array($cloud->images()->all(['type' => 'snapshot', 'label_selector' => 'purpose=rollback']), false);
+
+foreach ($snapshots as $image) {
+    $cloud->images()->delete($image->id);
+}
+```
+
+`images()->get($id)` returns null and `images()->delete($id)` false only when
+Hetzner answers 404 with `not_found`; only snapshots and backups can be deleted.
 
 ## Errors
 

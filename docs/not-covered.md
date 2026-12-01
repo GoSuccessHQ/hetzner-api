@@ -21,9 +21,9 @@ fails when the snapshot changes.
 - Certificates, Floating IPs, Primary IPs, Load Balancers and their types,
   Volumes, ISOs. (Data Centers were removed by Hetzner on 2026-10-01.)
 - Zones and RRSets (DNS).
-- Servers: reboot, rebuild, rescue, ISO, metrics, the remaining actions,
+- Servers: reboot, rescue, ISO, metrics, the remaining actions,
   attaching networks, placement groups and volumes, changing the name.
-- Images: update, delete, actions.
+- Images: update, actions; creating backup images.
 - Networks, placement groups, SSH keys: create, update, delete; network actions.
 - Firewalls: update; the actions list of a firewall.
 - Lists of actions per resource.

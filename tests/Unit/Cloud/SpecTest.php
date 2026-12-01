@@ -27,6 +27,8 @@ final class SpecTest extends TestCase
         'get_location' => ['GET', '/locations/{id}'],
         'list_server_types' => ['GET', '/server_types'],
         'list_images' => ['GET', '/images'],
+        'get_image' => ['GET', '/images/{id}'],
+        'delete_image' => ['DELETE', '/images/{id}'],
         'list_networks' => ['GET', '/networks'],
         'list_placement_groups' => ['GET', '/placement_groups'],
         'list_ssh_keys' => ['GET', '/ssh_keys'],
@@ -45,6 +47,8 @@ final class SpecTest extends TestCase
         'reset_server' => ['POST', '/servers/{id}/actions/reset'],
         'poweron_server' => ['POST', '/servers/{id}/actions/poweron'],
         'change_server_type' => ['POST', '/servers/{id}/actions/change_type'],
+        'create_server_image' => ['POST', '/servers/{id}/actions/create_image'],
+        'rebuild_server' => ['POST', '/servers/{id}/actions/rebuild'],
         'list_firewalls' => ['GET', '/firewalls'],
         'get_firewall' => ['GET', '/firewalls/{id}'],
         'create_firewall' => ['POST', '/firewalls'],
@@ -77,7 +81,7 @@ final class SpecTest extends TestCase
     private const array IMAGE = [
         'id' => 'R', 'type' => 'R', 'status' => 'R', 'name' => 'N', 'description' => 'R', 'os_flavor' => 'R', 'os_version' => 'N',
         'architecture' => 'R', 'deprecation' => 'N', 'deprecation.announced' => 'R', 'deprecation.unavailable_after' => 'R',
-        'labels' => 'R', 'created' => 'R',
+        'labels' => 'R', 'created' => 'R', 'image_size' => 'N', 'disk_size' => 'R',
     ];
 
     private const array NETWORK = [
@@ -150,6 +154,7 @@ final class SpecTest extends TestCase
             'get_location' => ['location' => self::LOCATION],
             'list_server_types' => ['server_types[]' => self::SERVER_TYPE, 'server_types[].prices[]' => self::PRICE, '' => self::PAGINATION],
             'list_images' => ['images[]' => self::IMAGE, '' => self::PAGINATION],
+            'get_image' => ['image' => self::IMAGE],
             'list_networks' => ['networks[]' => self::NETWORK, '' => self::PAGINATION],
             'list_placement_groups' => ['placement_groups[]' => self::PLACEMENT_GROUP, '' => self::PAGINATION],
             'list_ssh_keys' => ['ssh_keys[]' => self::SSH_KEY, '' => self::PAGINATION],
@@ -167,6 +172,8 @@ final class SpecTest extends TestCase
             'reset_server' => ['action' => self::ACTION],
             'poweron_server' => ['action' => self::ACTION],
             'change_server_type' => ['action' => self::ACTION],
+            'create_server_image' => ['image' => self::IMAGE, 'action' => self::ACTION],
+            'rebuild_server' => ['action' => self::ACTION, '' => ['root_password' => 'N']],
             'list_firewalls' => ['firewalls[]' => self::FIREWALL, '' => self::PAGINATION],
             'get_firewall' => ['firewall' => self::FIREWALL],
             'create_firewall' => ['firewall' => self::FIREWALL, 'actions[]' => self::ACTION],
@@ -205,6 +212,8 @@ final class SpecTest extends TestCase
             'update_server' => ['labels'],
             'change_server_protection' => ['delete', 'rebuild'],
             'change_server_type' => ['server_type', 'upgrade_disk'],
+            'create_server_image' => ['type', 'description', 'labels'],
+            'rebuild_server' => ['image'],
             'create_firewall' => ['name', 'labels', ...self::prefixed('rules[]', self::RULE_BODY), ...self::prefixed('apply_to[]', self::TARGET_BODY)],
             'set_firewall_rules' => self::prefixed('rules[]', self::RULE_BODY),
             'apply_firewall_to_resources' => self::prefixed('apply_to[]', self::TARGET_BODY),
