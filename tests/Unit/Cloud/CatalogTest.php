@@ -20,6 +20,7 @@ use GoSuccess\Hetzner\Cloud\Model\ServerTypeLocation;
 use GoSuccess\Hetzner\Cloud\Model\SshKey;
 use GoSuccess\Hetzner\Cloud\Model\Subnet;
 use GoSuccess\Hetzner\Cloud\Resource\Listing;
+use GoSuccess\Hetzner\Exception\ApiException;
 use GoSuccess\Hetzner\Exception\NotFoundException;
 use GoSuccess\Hetzner\Exception\SerializationException;
 use GoSuccess\Hetzner\Http\Response;
@@ -137,6 +138,61 @@ final class CatalogTest extends TestCase
         self::assertSame(['environment' => 'prod', 'example.com/my' => 'label', 'just-a-key' => ''], $image->labels);
         self::assertSame('available', $image->status);
         self::assertEquals(new Deprecation(new DateTimeImmutable('2023-06-01T00:00:00Z'), new DateTimeImmutable('2023-09-01T00:00:00Z')), $image->deprecation);
+        self::assertSame(2.3, $image->imageSize);
+        self::assertSame(10.0, $image->diskSize);
+    }
+
+    public function testImageWithoutImageSize(): void
+    {
+        [$cloud] = $this->cloud((string) json_encode(SpecExample::with(SpecExample::response('list_images'), 'images.0.image_size', null)));
+
+        self::assertNull(iterator_to_array($cloud->images()->all(), false)[0]->imageSize);
+    }
+
+    public function testGetImage(): void
+    {
+        [$cloud, $http] = $this->cloud(SpecExample::json('get_image'));
+
+        $image = $cloud->images()->get(42);
+
+        self::assertSame('https://api.hetzner.cloud/v1/images/42', $http->requests[0]->uri);
+        self::assertSame(42, $image?->id);
+        self::assertSame('available', $image->status);
+    }
+
+    public function testGetImageNotFoundIsNull(): void
+    {
+        [$cloud] = $this->cloud(new Response(404, '{"error":{"code":"not_found","message":"image not found","details":{}}}'));
+
+        self::assertNull($cloud->images()->get(42));
+    }
+
+    public function testDeleteImage(): void
+    {
+        [$cloud, $http] = $this->cloud(new Response(204, ''));
+
+        self::assertTrue($cloud->images()->delete(42));
+        self::assertSame('DELETE', $http->requests[0]->method->value);
+        self::assertSame('https://api.hetzner.cloud/v1/images/42', $http->requests[0]->uri);
+    }
+
+    public function testDeleteImageNotFoundIsFalse(): void
+    {
+        [$cloud] = $this->cloud(new Response(404, '{"error":{"code":"not_found","message":"image not found","details":{}}}'));
+
+        self::assertFalse($cloud->images()->delete(42));
+    }
+
+    public function testDeleteProtectedImageRaisesWithCode(): void
+    {
+        [$cloud] = $this->cloud(new Response(403, '{"error":{"code":"protected","message":"image is delete protected","details":{}}}'));
+
+        try {
+            $cloud->images()->delete(42);
+            self::fail('No exception.');
+        } catch (ApiException $e) {
+            self::assertSame('protected', $e->errorCode);
+        }
     }
 
     public function testImageWithoutDeprecation(): void

@@ -71,6 +71,14 @@ final class Json
     /**
      * @param array<array-key, mixed> $data
      */
+    public static function nullableFloat(array $data, string|int $key, string $path): ?float
+    {
+        return ($data[$key] ?? null) === null ? null : self::float($data, $key, $path);
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
     public static function bool(array $data, string|int $key, string $path): bool
     {
         $value = $data[$key] ?? null;

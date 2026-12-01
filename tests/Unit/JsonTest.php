@@ -27,6 +27,8 @@ final class JsonTest extends TestCase
         self::assertNull(Json::nullableString($data, 'missing', 'x'));
         self::assertNull(Json::nullableInt($data, 'none', 'x'));
         self::assertSame(7, Json::nullableInt($data, 'id', 'x'));
+        self::assertNull(Json::nullableFloat($data, 'none', 'x'));
+        self::assertSame(4.0, Json::nullableFloat($data, 'memory', 'x'));
         self::assertSame([1, 2], Json::ints($data, 'list', 'x'));
         self::assertSame(['a', 'b'], Json::strings($data, 'names', 'x'));
         self::assertSame(['a' => 1], Json::object($data, 'object', 'x'));

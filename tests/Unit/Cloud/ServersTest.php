@@ -6,8 +6,10 @@ namespace GoSuccess\Hetzner\Tests\Unit\Cloud;
 
 use GoSuccess\Hetzner\ClientOptions;
 use GoSuccess\Hetzner\Cloud\HetznerCloud;
+use GoSuccess\Hetzner\Cloud\Model\CreatedImage;
 use GoSuccess\Hetzner\Cloud\Model\CreatedServer;
 use GoSuccess\Hetzner\Cloud\Model\CreateServer;
+use GoSuccess\Hetzner\Cloud\Model\RebuiltServer;
 use GoSuccess\Hetzner\Cloud\Model\Server;
 use GoSuccess\Hetzner\Cloud\Model\ServerProtection;
 use GoSuccess\Hetzner\Cloud\Resource\Servers;
@@ -27,6 +29,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ServerProtection::class)]
 #[CoversClass(CreateServer::class)]
 #[CoversClass(CreatedServer::class)]
+#[CoversClass(CreatedImage::class)]
+#[CoversClass(RebuiltServer::class)]
 final class ServersTest extends TestCase
 {
     private const string NOT_FOUND = '{"error":{"code":"not_found","message":"server not found","details":{}}}';
@@ -320,6 +324,80 @@ final class ServersTest extends TestCase
 
         self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions/change_type', $http->requests[0]->uri);
         self::assertSame('{"server_type":"cpx31","upgrade_disk":false}', $http->requests[0]->body);
+    }
+
+    public function testCreateSnapshotSendsTypeDescriptionAndLabels(): void
+    {
+        [$cloud, $http] = $this->cloud(new Response(201, SpecExample::json('create_server_image')));
+
+        $created = $cloud->servers()->createSnapshot(42, 'before upgrade', ['purpose' => 'rollback']);
+
+        self::assertSame('POST', $http->requests[0]->method->value);
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions/create_image', $http->requests[0]->uri);
+        self::assertSame(['type' => 'snapshot', 'labels' => ['purpose' => 'rollback'], 'description' => 'before upgrade'], $http->jsonBody());
+        self::assertSame(42, $created->image->id);
+        self::assertSame(42, $created->action->id);
+    }
+
+    public function testCreateSnapshotWithoutDescriptionSendsEmptyLabelsAsObject(): void
+    {
+        [$cloud, $http] = $this->cloud(new Response(201, SpecExample::json('create_server_image')));
+
+        $cloud->servers()->createSnapshot(42);
+
+        self::assertSame('{"type":"snapshot","labels":{}}', $http->requests[0]->body);
+    }
+
+    public function testCreateSnapshotIsNotRetried(): void
+    {
+        $http = new MockHttpClient(new Response(503, '{"error":{"code":"unavailable","message":"service unavailable","details":{}}}'), new Response(201, SpecExample::json('create_server_image')));
+        $cloud = new HetznerCloud('token', new ClientOptions(maxRetries: 3), $http, static function (float $seconds): void {});
+
+        try {
+            $cloud->servers()->createSnapshot(42);
+            self::fail('No exception.');
+        } catch (ApiException $e) {
+            self::assertSame(503, $e->statusCode);
+        }
+
+        self::assertSame(1, $http->callCount());
+    }
+
+    public function testRebuildSendsTheImageAndReturnsRootPassword(): void
+    {
+        $body = SpecExample::with(SpecExample::response('rebuild_server'), 'root_password', 'NEWROOTPW');
+        [$cloud, $http] = $this->cloud(new Response(201, (string) json_encode($body)));
+
+        $rebuilt = $cloud->servers()->rebuild(42, 4711);
+
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions/rebuild', $http->requests[0]->uri);
+        self::assertSame('{"image":"4711"}', $http->requests[0]->body);
+        self::assertSame(42, $rebuilt->action->id);
+        self::assertSame('NEWROOTPW', $rebuilt->rootPassword);
+        self::assertStringNotContainsString('NEWROOTPW', print_r($rebuilt, true));
+    }
+
+    public function testRebuildByNameWithoutRootPassword(): void
+    {
+        $body = SpecExample::with(SpecExample::response('rebuild_server'), 'root_password', null);
+        [$cloud, $http] = $this->cloud(new Response(201, (string) json_encode($body)));
+
+        $rebuilt = $cloud->servers()->rebuild(42, 'ubuntu-24.04');
+
+        self::assertSame('{"image":"ubuntu-24.04"}', $http->requests[0]->body);
+        self::assertNull($rebuilt->rootPassword);
+    }
+
+    public function testRebuildRootPasswordStaysOutOfTraces(): void
+    {
+        $body = SpecExample::with(SpecExample::response('rebuild_server'), 'action', null);
+        $body = SpecExample::with($body, 'root_password', 'TOPSECRETPW');
+        [$cloud] = $this->cloud(new Response(201, (string) json_encode($body)));
+
+        $e = ExceptionTrace::capture(static fn(): RebuiltServer => $cloud->servers()->rebuild(42, 'ubuntu-24.04'));
+
+        self::assertInstanceOf(SerializationException::class, $e);
+        self::assertStringNotContainsString('TOPSECRETPW', ExceptionTrace::arguments($e));
     }
 
     /**

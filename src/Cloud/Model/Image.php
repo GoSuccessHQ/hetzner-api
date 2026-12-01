@@ -13,11 +13,14 @@ use GoSuccess\Hetzner\Json;
 final readonly class Image
 {
     /**
-     * @param string                $type     `system`, `app`, `snapshot` or `backup`.
-     * @param string                $status   `available`, `creating` or `unavailable`.
-     * @param string|null           $name     Null for snapshots and backups.
-     * @param string                $osFlavor `ubuntu`, `debian`, … or `unknown`.
+     * @param string                $type      `system`, `app`, `snapshot` or `backup`.
+     * @param string                $status    `available`, `creating` or `unavailable`.
+     * @param string|null           $name      Null for snapshots and backups.
+     * @param string                $osFlavor  `ubuntu`, `debian`, … or `unknown`.
      * @param array<string, string> $labels
+     * @param float|null            $imageSize Size of the image file in GB, what a snapshot is billed by;
+     *                                         null when Hetzner does not state it.
+     * @param float                 $diskSize  Size of the disk in the image in GB.
      */
     public function __construct(
         public int $id,
@@ -31,6 +34,8 @@ final readonly class Image
         public ?Deprecation $deprecation,
         public array $labels,
         public DateTimeImmutable $created,
+        public ?float $imageSize,
+        public float $diskSize,
     ) {}
 
     /**
@@ -52,6 +57,8 @@ final readonly class Image
             Deprecation::fromNullable($data, 'deprecation', $path),
             Json::labels($data, 'labels', $path),
             Json::time($data, 'created', $path),
+            Json::nullableFloat($data, 'image_size', $path),
+            Json::float($data, 'disk_size', $path),
         );
     }
 }
