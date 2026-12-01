@@ -71,22 +71,35 @@ keeps its size, so the type can be downgraded later.
 
 `createSnapshot($id, $description, $labels)` copies the server's disk into an
 image of type `snapshot`. It is independent of the server, survives its
-deletion and is billed per GB (`$image->imageSize`). Shut the server down
-first, or the disk may be inconsistent and the image unreadable; wait for its
-action before relying on the image. `rebuild($id, $image)` overwrites the disk
+deletion and is billed per GB (`$image->imageSize`). The server should be off
+first, or the disk may be inconsistent and the image unreadable; the action of
+`shutdown` only says that the request was sent, so wait for the status `off`
+and fall back to `powerOff`. Wait for the snapshot's action before relying on
+the image. `rebuild($id, $image)` overwrites the disk
 with an image (its ID or name); Hetzner powers the server off first, and
 `rootPassword` is set only when no SSH keys are used.
 
 ```php
-$cloud->actions()->wait($cloud->servers()->shutdown($id), timeout: 120.0);
+$cloud->servers()->shutdown($id);
+
+for ($tries = 0; $cloud->servers()->get($id)?->status !== 'off' && $tries < 30; $tries++) {
+    sleep(2);
+}
+
+if ($cloud->servers()->get($id)?->status !== 'off') {
+    $cloud->actions()->wait($cloud->servers()->powerOff($id), timeout: 120.0);
+}
+
 $snapshot = $cloud->servers()->createSnapshot($id, 'before upgrade', ['purpose' => 'rollback']);
 $cloud->actions()->wait($snapshot->action, timeout: 1800.0);
 
 // Roll back.
 $cloud->actions()->wait($cloud->servers()->rebuild($id, $snapshot->image->id)->action, timeout: 1800.0);
 
-// Clean up.
-foreach ($cloud->images()->all(['type' => 'snapshot', 'label_selector' => 'purpose=rollback']) as $image) {
+// Clean up: collect first, since deleting while paging would skip entries.
+$snapshots = iterator_to_array($cloud->images()->all(['type' => 'snapshot', 'label_selector' => 'purpose=rollback']), false);
+
+foreach ($snapshots as $image) {
     $cloud->images()->delete($image->id);
 }
 ```
