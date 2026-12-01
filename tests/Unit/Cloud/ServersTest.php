@@ -6,6 +6,8 @@ namespace GoSuccess\Hetzner\Tests\Unit\Cloud;
 
 use GoSuccess\Hetzner\ClientOptions;
 use GoSuccess\Hetzner\Cloud\HetznerCloud;
+use GoSuccess\Hetzner\Cloud\Model\Action;
+use GoSuccess\Hetzner\Cloud\Model\ActionStatus;
 use GoSuccess\Hetzner\Cloud\Model\CreatedImage;
 use GoSuccess\Hetzner\Cloud\Model\CreatedServer;
 use GoSuccess\Hetzner\Cloud\Model\CreateServer;
@@ -398,6 +400,41 @@ final class ServersTest extends TestCase
 
         self::assertInstanceOf(SerializationException::class, $e);
         self::assertStringNotContainsString('TOPSECRETPW', ExceptionTrace::arguments($e));
+    }
+
+    public function testListActionsSendsStatusAndSort(): void
+    {
+        [$cloud, $http] = $this->cloud(SpecExample::json('list_server_actions'));
+
+        $page = $cloud->servers()->listActions(42, filters: ['status' => ['running', 'error'], 'sort' => 'id:desc']);
+
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions?status=running&status=error&sort=id%3Adesc&page=1&per_page=25', $http->requests[0]->uri);
+        self::assertSame(42, $page->items[0]->id);
+        self::assertSame('start_resource', $page->items[0]->command);
+        self::assertSame(ActionStatus::Running, $page->items[0]->status);
+        self::assertSame(1, $page->pagination->totalEntries);
+    }
+
+    public function testAllActionsWalksPages(): void
+    {
+        $first = SpecExample::with(SpecExample::response('list_server_actions'), 'meta.pagination.next_page', 2);
+        $second = SpecExample::with(SpecExample::with(SpecExample::response('list_server_actions'), 'actions.0.id', 43), 'meta.pagination.page', 2);
+        [$cloud, $http] = $this->cloud((string) json_encode($first), (string) json_encode($second));
+
+        $ids = array_map(static fn(Action $action): int => $action->id, iterator_to_array($cloud->servers()->allActions(42, ['status' => 'running']), false));
+
+        self::assertSame([42, 43], $ids);
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions?status=running&page=1&per_page=50', $http->requests[0]->uri);
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42/actions?status=running&page=2&per_page=50', $http->requests[1]->uri);
+    }
+
+    public function testListActionsOfAnUnknownServerRaises(): void
+    {
+        [$cloud] = $this->cloud(new Response(404, self::NOT_FOUND));
+
+        $this->expectException(NotFoundException::class);
+
+        $cloud->servers()->listActions(42);
     }
 
     /**

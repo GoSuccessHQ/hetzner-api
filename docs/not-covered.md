@@ -26,7 +26,7 @@ fails when the snapshot changes.
 - Images: update, actions; creating backup images.
 - Networks, placement groups, SSH keys: create, update, delete; network actions.
 - Firewalls: update; the actions list of a firewall.
-- Lists of actions per resource.
+- Lists of actions per resource, except for servers.
 
 ## Hetzner API
 
