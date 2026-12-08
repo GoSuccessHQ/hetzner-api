@@ -18,7 +18,7 @@ $cloud = new HetznerCloud($token);
 | `placementGroups()` | `list_placement_groups` |
 | `sshKeys()` | `list_ssh_keys` |
 | `pricing()` | `get_pricing` |
-| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server`, `list_server_actions` |
+| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (name, labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server`, `list_server_actions` |
 | `firewalls()` | `list_firewalls`, `get_firewall`, `create_firewall`, `set_firewall_rules`, `apply_firewall_to_resources`, `remove_firewall_from_resources`, `delete_firewall` |
 | `actions()` | `get_action`, and `wait()` |
 
@@ -47,6 +47,14 @@ A 404 without it (a proxy's page) or with another code (e.g.
 `firewall_resource_not_found` when removing a firewall from a server that is
 gone) raises `NotFoundException`: it is no proof that the resource is gone.
 `delete($id)` returns false in the same case and true otherwise.
+
+## Names and labels
+
+`servers()->rename($id, $name)` sends only the name and `updateLabels($id,
+$labels)` only the labels (replacing all of them); each leaves the other as it
+is and returns the updated server. A name must be unique in the project and a
+valid hostname (RFC 1123); otherwise Hetzner answers `uniqueness_error` (409,
+`ConflictException`) or `invalid_input` (422, `ValidationException`).
 
 ## Actions
 

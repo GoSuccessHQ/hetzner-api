@@ -22,7 +22,7 @@ fails when the snapshot changes.
   Volumes, ISOs. (Data Centers were removed by Hetzner on 2026-10-01.)
 - Zones and RRSets (DNS).
 - Servers: reboot, rescue, ISO, metrics, the remaining actions,
-  attaching networks, placement groups and volumes, changing the name.
+  attaching networks, placement groups and volumes.
 - Images: update, actions; creating backup images.
 - Networks, placement groups, SSH keys: create, update, delete; network actions.
 - Firewalls: update; the actions list of a firewall.

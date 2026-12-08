@@ -211,7 +211,7 @@ final class SpecTest extends TestCase
     {
         $bodies = [
             'create_server' => ['name', 'server_type', 'image', 'location', 'ssh_keys', 'firewalls[].firewall', 'labels', 'public_net.enable_ipv4', 'public_net.enable_ipv6', 'start_after_create', 'networks', 'placement_group', 'user_data'],
-            'update_server' => ['labels'],
+            'update_server' => ['name', 'labels'],
             'change_server_protection' => ['delete', 'rebuild'],
             'change_server_type' => ['server_type', 'upgrade_disk'],
             'create_server_image' => ['type', 'description', 'labels'],

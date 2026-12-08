@@ -5,9 +5,9 @@ A modern, strongly-typed, dependency-free PHP client for the
 
 ## Features
 
-- **Servers**: list, read, order, delete, labels, backups, protection, power
-  actions (shutdown, power off and on, reset), server type change, snapshots
-  and rebuilds.
+- **Servers**: list, read, order, delete, rename, labels, backups, protection,
+  power actions (shutdown, power off and on, reset), server type change,
+  snapshots and rebuilds.
 - **Firewalls**: list, read, create, replace rules, apply to and remove from
   servers and label selectors, delete.
 - **Catalog**: locations, server types with prices and availability, images,
@@ -62,7 +62,7 @@ $action = $cloud->actions()->wait($created->action, timeout: 300.0);
 | `placementGroups()` | `list_placement_groups` |
 | `sshKeys()` | `list_ssh_keys` |
 | `pricing()` | `get_pricing` |
-| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server`, `list_server_actions` |
+| `servers()` | `list_servers`, `get_server`, `create_server`, `update_server` (name, labels), `delete_server`, `enable_server_backup`, `disable_server_backup`, `change_server_protection`, `shutdown_server`, `poweroff_server`, `poweron_server`, `reset_server`, `change_server_type`, `create_server_image` (snapshots), `rebuild_server`, `list_server_actions` |
 | `firewalls()` | `list_firewalls`, `get_firewall`, `create_firewall`, `set_firewall_rules`, `apply_firewall_to_resources`, `remove_firewall_from_resources`, `delete_firewall` |
 | `actions()` | `get_action`, `wait()` |
 

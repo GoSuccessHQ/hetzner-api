@@ -91,6 +91,19 @@ final class Servers extends Listing
     }
 
     /**
+     * Change the name; nothing else changes, the labels stay. Hetzner requires
+     * a name unique in the project and a valid hostname (RFC 1123: letters,
+     * digits, periods and dashes); it answers `uniqueness_error` or
+     * `invalid_input` otherwise.
+     */
+    public function rename(int $id, string $name): Server
+    {
+        $data = $this->connection->request(Method::Put, self::PATH . "/{$id}", body: ['name' => $name]);
+
+        return Server::fromJson(Json::object($data, 'server', ''), 'server');
+    }
+
+    /**
      * Turn on the daily backups (costs a surcharge, see the pricing).
      */
     public function enableBackup(int $id): Action
