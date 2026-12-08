@@ -53,8 +53,8 @@ gone) raises `NotFoundException`: it is no proof that the resource is gone.
 `servers()->rename($id, $name)` sends only the name and `updateLabels($id,
 $labels)` only the labels (replacing all of them); each leaves the other as it
 is and returns the updated server. A name must be unique in the project and a
-valid hostname (RFC 1123); otherwise Hetzner answers `uniqueness_error` or
-`invalid_input`, raised as `ApiException` with that code.
+valid hostname (RFC 1123); otherwise Hetzner answers `uniqueness_error` (409,
+`ConflictException`) or `invalid_input` (422, `ValidationException`).
 
 ## Actions
 

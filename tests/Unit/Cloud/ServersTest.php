@@ -16,9 +16,11 @@ use GoSuccess\Hetzner\Cloud\Model\Server;
 use GoSuccess\Hetzner\Cloud\Model\ServerProtection;
 use GoSuccess\Hetzner\Cloud\Resource\Servers;
 use GoSuccess\Hetzner\Exception\ApiException;
+use GoSuccess\Hetzner\Exception\ConflictException;
 use GoSuccess\Hetzner\Exception\NotFoundException;
 use GoSuccess\Hetzner\Exception\SerializationException;
 use GoSuccess\Hetzner\Exception\TransportException;
+use GoSuccess\Hetzner\Exception\ValidationException;
 use GoSuccess\Hetzner\Http\Response;
 use GoSuccess\Hetzner\Tests\Support\ExceptionTrace;
 use GoSuccess\Hetzner\Tests\Support\MockHttpClient;
@@ -286,6 +288,7 @@ final class ServersTest extends TestCase
             $cloud->servers()->rename(42, 'taken');
             self::fail('No exception.');
         } catch (ApiException $e) {
+            self::assertInstanceOf(ConflictException::class, $e);
             self::assertSame('uniqueness_error', $e->errorCode);
         }
     }
@@ -298,6 +301,7 @@ final class ServersTest extends TestCase
             $cloud->servers()->rename(42, 'not a hostname');
             self::fail('No exception.');
         } catch (ApiException $e) {
+            self::assertInstanceOf(ValidationException::class, $e);
             self::assertSame('invalid_input', $e->errorCode);
             self::assertSame(['name' => ['is invalid']], $e->fields);
         }
