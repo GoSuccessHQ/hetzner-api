@@ -265,6 +265,44 @@ final class ServersTest extends TestCase
         self::assertSame('{"labels":{}}', $http->requests[1]->body);
     }
 
+    public function testRenameSendsOnlyTheName(): void
+    {
+        [$cloud, $http] = $this->cloud(SpecExample::json('update_server'));
+
+        $server = $cloud->servers()->rename(42, 'my-server');
+
+        self::assertSame(42, $server->id);
+        self::assertSame('my-resource', $server->name);
+        self::assertSame('PUT', $http->requests[0]->method->value);
+        self::assertSame('https://api.hetzner.cloud/v1/servers/42', $http->requests[0]->uri);
+        self::assertSame('{"name":"my-server"}', $http->requests[0]->body);
+    }
+
+    public function testRenameToATakenNameRaisesWithCode(): void
+    {
+        [$cloud] = $this->cloud(new Response(409, '{"error":{"code":"uniqueness_error","message":"server name is already used","details":{"fields":[{"name":"name"}]}}}'));
+
+        try {
+            $cloud->servers()->rename(42, 'taken');
+            self::fail('No exception.');
+        } catch (ApiException $e) {
+            self::assertSame('uniqueness_error', $e->errorCode);
+        }
+    }
+
+    public function testRenameToAnInvalidNameRaisesWithFields(): void
+    {
+        [$cloud] = $this->cloud(new Response(422, '{"error":{"code":"invalid_input","message":"invalid input in field \'name\'","details":{"fields":[{"name":"name","messages":["is invalid"]}]}}}'));
+
+        try {
+            $cloud->servers()->rename(42, 'not a hostname');
+            self::fail('No exception.');
+        } catch (ApiException $e) {
+            self::assertSame('invalid_input', $e->errorCode);
+            self::assertSame(['name' => ['is invalid']], $e->fields);
+        }
+    }
+
     public function testEnableBackup(): void
     {
         [$cloud, $http] = $this->cloud(new Response(201, SpecExample::json('enable_server_backup')));
