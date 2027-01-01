@@ -162,6 +162,21 @@ final class ServersTest extends TestCase
         self::assertSame('{"name":"gs-test","server_type":"cx23","image":"ubuntu-24.04","ssh_keys":[],"firewalls":[],"labels":{},"public_net":{"enable_ipv4":true,"enable_ipv6":true},"start_after_create":true}', $http->requests[0]->body);
     }
 
+    /**
+     * `0` is a valid label key; the decoded object then looks like a list.
+     */
+    public function testReadsServersWithTheLabelKeyZero(): void
+    {
+        $labels = (object) ['0' => 'x'];
+        $list = (string) json_encode(SpecExample::with(SpecExample::response('list_servers'), 'servers.0.labels', $labels));
+        $created = (string) json_encode(SpecExample::with(SpecExample::response('create_server'), 'server.labels', $labels));
+        self::assertStringContainsString('"labels":{"0":"x"}', $list);
+        [$cloud] = $this->cloud($list, new Response(201, $created));
+
+        self::assertSame(['x'], $cloud->servers()->list()->items[0]->labels);
+        self::assertSame(42, $cloud->servers()->create(new CreateServer('gs-test', 'cx23', 'ubuntu-24.04'))->server->id);
+    }
+
     public function testCreateReturnsActionAndNextActions(): void
     {
         [$cloud] = $this->cloud(new Response(201, SpecExample::json('create_server')));

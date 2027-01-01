@@ -40,6 +40,8 @@ final class JsonTest extends TestCase
     {
         self::assertSame(['env' => 'prod', 'empty' => ''], Json::labels(['labels' => ['env' => 'prod', 'empty' => '']], 'labels', 'server'));
         self::assertSame([], Json::labels(['labels' => []], 'labels', 'server'));
+        // `{"0":"a","1":"b"}`: PHP makes integers of such keys.
+        self::assertSame(['a', 'b'], Json::labels(['labels' => ['0' => 'a', '1' => 'b']], 'labels', 'server'));
     }
 
     /**
@@ -77,7 +79,9 @@ final class JsonTest extends TestCase
         yield 'object as list' => [static fn(array $d): array => Json::list($d, 'l', 'server'), ['l' => ['a' => []]], 'server.l'];
         yield 'list item not an object' => [static fn(array $d): array => Json::list($d, 'l', 'server'), ['l' => [[], 2]], 'server.l[1]'];
         yield 'label not a string' => [static fn(array $d): array => Json::labels($d, 'labels', 'server'), ['labels' => ['a' => 1]], 'server.labels.a'];
-        yield 'labels a list' => [static fn(array $d): array => Json::labels($d, 'labels', 'server'), ['labels' => ['a']], 'server.labels'];
+        yield 'labels a string' => [static fn(array $d): array => Json::labels($d, 'labels', 'server'), ['labels' => 'a'], 'server.labels'];
+        yield 'labels missing' => [static fn(array $d): array => Json::labels($d, 'labels', 'server'), [], 'server.labels'];
+        yield 'label 0 not a string' => [static fn(array $d): array => Json::labels($d, 'labels', 'server'), ['labels' => [['a']]], 'server.labels.0'];
         yield 'ints with string' => [static fn(array $d): array => Json::ints($d, 'l', 'server'), ['l' => [1, '2']], 'server.l[1]'];
         yield 'bad time' => [static fn(array $d): DateTimeImmutable => Json::time($d, 'created', 'server'), ['created' => 'yesterday'], 'server.created'];
         yield 'overflowing time' => [static fn(array $d): DateTimeImmutable => Json::time($d, 'created', 'server'), ['created' => '2026-02-30T10:00:00+00:00'], 'server.created'];
