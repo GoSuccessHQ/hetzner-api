@@ -13,11 +13,14 @@ use GoSuccess\Hetzner\Cloud\Model\ActionError;
 use GoSuccess\Hetzner\Cloud\Model\ActionResource;
 use GoSuccess\Hetzner\Cloud\Model\ActionStatus;
 use GoSuccess\Hetzner\Cloud\Resource\Actions;
+use GoSuccess\Hetzner\Exception\TransportException;
+use GoSuccess\Hetzner\Http\Request;
 use GoSuccess\Hetzner\Http\Response;
 use GoSuccess\Hetzner\Tests\Support\MockHttpClient;
 use GoSuccess\Hetzner\Tests\Support\SpecExample;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(Actions::class)]
@@ -112,8 +115,103 @@ final class ActionsTest extends TestCase
         try {
             $cloud->actions()->wait($this->action(ActionStatus::Running), 5.0, 1.0);
         } finally {
-            self::assertSame(2, $http->callCount());
+            // The second poll would start at the limit.
+            self::assertSame(1, $http->callCount());
         }
+    }
+
+    public function testWaitGivesAPollOnlyTheTimeThatIsLeft(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new Response(200, $this->json('running', 30)), new TransportException('timed out'));
+        // The first poll takes a second, the second one all the time it gets.
+        $http->onSend = static function (Request $request) use (&$clock, $http): void {
+            $clock += $http->callCount() === 1 ? 1.0 : (float) $request->timeout;
+        };
+
+        try {
+            $this->clockedCloud($http, $clock)->actions()->wait($this->action(ActionStatus::Running), 5.0);
+            self::fail('No exception.');
+        } catch (ActionTimeoutException $e) {
+            self::assertSame(30, $e->action->progress);
+        }
+
+        self::assertSame([4.0, 2.0], array_map(static fn(Request $request): ?float => $request->timeout, $http->requests));
+        self::assertSame(5.0, $clock);
+    }
+
+    public function testWaitLimitsAPollWithoutARequestTimeout(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new TransportException('timed out'));
+        $http->onSend = static function (Request $request) use (&$clock): void {
+            $clock += (float) $request->timeout;
+        };
+
+        $this->expectException(ActionTimeoutException::class);
+
+        try {
+            $this->clockedCloud($http, $clock, new ClientOptions(timeout: 0.0, maxRetries: 0))->actions()->wait($this->action(ActionStatus::Running), 5.0);
+        } finally {
+            self::assertSame(4.0, $http->requests[0]->timeout);
+        }
+    }
+
+    public function testWaitKeepsAShorterRequestTimeout(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new Response(200, $this->json('success', 100)));
+
+        $this->clockedCloud($http, $clock)->actions()->wait($this->action(ActionStatus::Running), 120.0);
+
+        self::assertSame(30.0, $http->requests[0]->timeout);
+    }
+
+    #[DataProvider('retriedOutcomes')]
+    public function testWaitDoesNotRetryAPollPastTheLimit(Response|TransportException $outcome): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient($outcome, $outcome, $outcome);
+
+        $this->expectException(ActionTimeoutException::class);
+
+        try {
+            $this->clockedCloud($http, $clock, new ClientOptions(retryBaseDelay: 4.0))->actions()->wait($this->action(ActionStatus::Running), 5.0);
+        } finally {
+            self::assertSame(1, $http->callCount());
+            self::assertSame(1.0, $clock);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Response|TransportException}>
+     */
+    public static function retriedOutcomes(): iterable
+    {
+        yield 'network failure' => [new TransportException('lost')];
+        yield 'server error' => [new Response(503, '')];
+        yield 'rate limit' => [new Response(429, '{"error":{"code":"rate_limit_exceeded","message":"limit"}}', ['ratelimit-reset' => '3600'])];
+    }
+
+    public function testWaitStillRetriesAPollWithinTheLimit(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new TransportException('lost'), new Response(503, ''), new Response(200, $this->json('success', 100)));
+
+        $done = $this->clockedCloud($http, $clock)->actions()->wait($this->action(ActionStatus::Running), 5.0);
+
+        self::assertSame(ActionStatus::Success, $done->status);
+        self::assertSame(3, $http->callCount());
+    }
+
+    public function testWaitRaisesAFailureBeforeTheLimit(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new TransportException('a'), new TransportException('b'), new TransportException('c'));
+
+        $this->expectExceptionObject(new TransportException('c'));
+
+        $this->clockedCloud($http, $clock)->actions()->wait($this->action(ActionStatus::Running), 60.0);
     }
 
     public function testWaitRefusesANonPositiveInterval(): void
@@ -123,6 +221,18 @@ final class ActionsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         $cloud->actions()->wait($this->action(ActionStatus::Running), 5.0, 0.0);
+    }
+
+    /**
+     * A client whose clock the test moves; sleeping moves it too.
+     */
+    private function clockedCloud(MockHttpClient $http, float &$clock, ClientOptions $options = new ClientOptions()): HetznerCloud
+    {
+        return new HetznerCloud('token', $options, $http, static function (float $seconds) use (&$clock): void {
+            $clock += $seconds;
+        }, static function () use (&$clock): float {
+            return $clock;
+        });
     }
 
     /**

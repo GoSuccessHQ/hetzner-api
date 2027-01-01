@@ -61,8 +61,10 @@ valid hostname (RFC 1123); otherwise Hetzner answers `uniqueness_error` (409,
 Most changes return actions that finish later. `wait()` polls until the action
 is no longer running and returns it, `success` or `error` alike; Hetzner's code
 and message are in `$action->error`. The limit is wall time, the polling
-requests included; no poll starts that would end past it, and
-`ActionTimeoutException` (with the last state in `$action`) comes instead.
+requests with their retries and rate limit waits included: no poll starts at or
+after it, a poll still running then is given up, and `ActionTimeoutException`
+(with the last state in `$action`) comes instead. A failure before the limit
+that the retries do not solve is raised as usual.
 
 ```php
 $action = $cloud->actions()->wait($cloud->servers()->enableBackup($id), timeout: 120.0);
