@@ -35,6 +35,12 @@ final class Connection
     /** Entries per page when walking a whole list; the maximum of the Cloud API. */
     public const int PER_PAGE = 50;
 
+    /** Seconds a transport's timer may end a request early, compared with this clock. */
+    private const float TIMER_TOLERANCE = 0.01;
+
+    /** Seconds for one attempt before a deadline when the options set no timeout. */
+    private const float UNLIMITED_ATTEMPT = 60.0;
+
     private readonly string $baseUrl;
 
     private readonly Closure $sleep;
@@ -74,14 +80,17 @@ final class Connection
      * @param array<string, string|int|list<string>> $query Lists are sent as repeated keys.
      * @param array<string, mixed>|null              $body  Encoded as JSON; use `(object) []`
      *                                                      for an empty object.
+     * @param float|null $deadline Unix time of this connection's clock at which the
+     *                             request ends, retries and waits included.
      *
      * @return array<string, mixed>
      *
+     * @throws DeadlineException     if the deadline leaves no time for a (further) attempt
      * @throws ApiException          for a status outside 2xx after the retries
      * @throws TransportException    for a network failure after the retries
      * @throws SerializationException if the body cannot be encoded or the answer is no JSON object
      */
-    public function request(Method $method, string $path, array $query = [], #[SensitiveParameter] ?array $body = null): array
+    public function request(Method $method, string $path, array $query = [], #[SensitiveParameter] ?array $body = null, ?float $deadline = null): array
     {
         $headers = [
             'Authorization' => "Bearer {$this->token}",
@@ -109,7 +118,7 @@ final class Connection
             connectTimeout: $this->options->connectTimeout,
         );
 
-        $response = $this->send($request);
+        $response = $this->send($request, $deadline);
 
         if (!$response->isSuccessful) {
             throw ApiException::fromResponse($response, $request, ($this->now)());
@@ -224,19 +233,24 @@ final class Connection
         return ['baseUrl' => $this->baseUrl, 'token' => '********', 'options' => $this->options];
     }
 
-    private function send(#[SensitiveParameter] Request $request): Response
+    private function send(#[SensitiveParameter] Request $request, ?float $deadline): Response
     {
         for ($attempt = 0; ; $attempt++) {
             $retriesLeft = $attempt < $this->options->maxRetries;
 
             try {
-                $response = $this->httpClient->send($request);
+                $response = $this->httpClient->send($deadline === null ? $request : $this->within($request, $deadline));
             } catch (TransportException $exception) {
                 if (!$retriesLeft || !$request->method->isIdempotent()) {
+                    // The time left was the timeout: the deadline ended the request.
+                    if ($deadline !== null && $this->now() >= $deadline - self::TIMER_TOLERANCE) {
+                        throw new DeadlineException('The deadline ended the request.', previous: $exception);
+                    }
+
                     throw $exception;
                 }
 
-                $this->sleep($this->backoff($attempt));
+                $this->pause($this->backoff($attempt), $deadline);
 
                 continue;
             }
@@ -245,19 +259,49 @@ final class Connection
 
             if ($response->statusCode === 429 && $retriesLeft && $this->options->retryOnRateLimit) {
                 $announced = RateLimitException::announcedDelay($response, ($this->now)()) ?? 0.0;
-                $this->sleep(min($this->options->maxRetryDelay, max($this->options->retryBaseDelay, $announced)));
+                $this->pause(min($this->options->maxRetryDelay, max($this->options->retryBaseDelay, $announced)), $deadline);
 
                 continue;
             }
 
             if ($response->statusCode >= 500 && $retriesLeft && $request->method->isIdempotent()) {
-                $this->sleep($this->backoff($attempt));
+                $this->pause($this->backoff($attempt), $deadline);
 
                 continue;
             }
 
             return $response;
         }
+    }
+
+    /**
+     * The request with no more time than the deadline leaves.
+     */
+    private function within(#[SensitiveParameter] Request $request, float $deadline): Request
+    {
+        $left = $deadline - $this->now();
+
+        if ($left <= 0.0) {
+            throw new DeadlineException('No time is left for the request.');
+        }
+
+        // A timeout of 0.0 means no limit. The transport then only gives up a stalled
+        // connection, which it no longer does once the request has a timeout.
+        $timeout = $request->timeout > 0.0 ? $request->timeout : self::UNLIMITED_ATTEMPT;
+
+        return new Request($request->method, $request->uri, $request->headers, $request->body, min($timeout, $left), $request->connectTimeout);
+    }
+
+    /**
+     * Wait before a retry, unless the retry could only start at the deadline or later.
+     */
+    private function pause(float $seconds, ?float $deadline): void
+    {
+        if ($deadline !== null && $this->now() + $seconds >= $deadline) {
+            throw new DeadlineException('No time is left for a retry.');
+        }
+
+        $this->sleep($seconds);
     }
 
     private function backoff(int $attempt): float
