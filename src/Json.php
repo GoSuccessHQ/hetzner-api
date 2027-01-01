@@ -203,7 +203,8 @@ final class Json
     /**
      * Labels: an object of strings. `null` means none: Hetzner returns it for a
      * placement group created without labels (measured 2026-10-19), although the
-     * spec says object.
+     * spec says object. Unlike {@see object()}, a list is accepted: `0` is a valid
+     * label key, and the decoded `{"0":"x"}` cannot be told from `["x"]`.
      *
      * @param array<array-key, mixed> $data
      *
@@ -217,7 +218,13 @@ final class Json
             return $labels;
         }
 
-        foreach (self::object($data, $key, $path) as $name => $value) {
+        $object = $data[$key] ?? null;
+
+        if (!\is_array($object)) {
+            throw self::invalid($path, $key, 'an object');
+        }
+
+        foreach ($object as $name => $value) {
             $labels[(string) $name] = self::string([$name => $value], (string) $name, self::join($path, $key));
         }
 
