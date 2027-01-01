@@ -9,9 +9,11 @@ use GoSuccess\Hetzner\Http\CurlHttpClient;
 use GoSuccess\Hetzner\Http\Method;
 use GoSuccess\Hetzner\Http\Request;
 use GoSuccess\Hetzner\Http\Response;
+use GoSuccess\Hetzner\Tests\Support\DroppingServer;
 use GoSuccess\Hetzner\Tests\Support\ExceptionTrace;
 use GoSuccess\Hetzner\Tests\Support\LocalServer;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresOperatingSystemFamily;
 use PHPUnit\Framework\TestCase;
 use SensitiveParameterValue;
@@ -105,6 +107,43 @@ final class CurlHttpClientTest extends TestCase
         self::assertSame('', $echo['body']);
         self::assertIsArray($echo['headers']);
         self::assertArrayNotHasKey('content-type', $echo['headers']);
+    }
+
+    /**
+     * libcurl sends a request again by itself when a reused connection is lost
+     * before the first byte of the answer.
+     */
+    #[DataProvider('requestsSentOnce')]
+    public function testRequestThatMustNotBeRepeatedIsSentOnceAfterAnEarlierRequest(Method $method, bool $persistentConnections): void
+    {
+        $server = new DroppingServer();
+        $client = new CurlHttpClient(persistentConnections: $persistentConnections);
+        $count = new Request(Method::Get, "{$server->baseUri}/");
+
+        try {
+            // Leaves an open connection behind.
+            self::assertSame('0', $client->send($count)->body);
+
+            try {
+                $client->send(new Request($method, "{$server->baseUri}/", body: '{}'));
+                self::fail('Expected a TransportException.');
+            } catch (TransportException) {
+            }
+
+            self::assertSame('1', $client->send($count)->body);
+        } finally {
+            $server->stop();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{Method, bool}>
+     */
+    public static function requestsSentOnce(): iterable
+    {
+        yield 'POST, connections of the process' => [Method::Post, true];
+        yield 'POST, connections of the client' => [Method::Post, false];
+        yield 'PATCH' => [Method::Patch, true];
     }
 
     public function testConnectionFailureThrowsTransportException(): void

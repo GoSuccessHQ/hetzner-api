@@ -148,7 +148,9 @@ field (`servers[3].server_type.name`), never its value.
 
 Network failures and 5xx are retried with backoff for `GET`, `PUT` and
 `DELETE`, never for `POST`: a repeated `POST /servers` would order a second
-server. A `429` is retried for every method (Hetzner did not run the request)
+server. For the same reason the built-in transport sends every `POST` over a new
+connection: on a reused one, libcurl may send it again by itself. A `429` is
+retried for every method (Hetzner did not run the request)
 after waiting for `RateLimit-Reset`, at least `retryBaseDelay` and at most
 `maxRetryDelay`; with `ClientOptions(retryOnRateLimit: false)` it throws at once.
 `$cloud->rateLimit()` returns what the last response reported: requests per
