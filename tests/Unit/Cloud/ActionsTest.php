@@ -157,6 +157,24 @@ final class ActionsTest extends TestCase
         }
     }
 
+    /**
+     * Without a request timeout the transport only gives up a stalled connection;
+     * that must not become a poll that hangs until the limit.
+     */
+    public function testWaitPollsAgainAfterADeadConnectionWithoutARequestTimeout(): void
+    {
+        $clock = 0.0;
+        $http = new MockHttpClient(new TransportException('timed out'), new Response(200, $this->json('success', 100)));
+        $http->onSend = static function (Request $request) use (&$clock, $http): void {
+            $clock += $http->callCount() === 1 ? (float) $request->timeout : 0.0;
+        };
+
+        $done = $this->clockedCloud($http, $clock, new ClientOptions(timeout: 0.0))->actions()->wait($this->action(ActionStatus::Running), 1800.0);
+
+        self::assertSame(ActionStatus::Success, $done->status);
+        self::assertSame(61.5, $clock);
+    }
+
     public function testWaitKeepsAShorterRequestTimeout(): void
     {
         $clock = 0.0;

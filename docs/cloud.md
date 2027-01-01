@@ -63,7 +63,8 @@ is no longer running and returns it, `success` or `error` alike; Hetzner's code
 and message are in `$action->error`. The limit is wall time, the polling
 requests with their retries and rate limit waits included: no poll starts at or
 after it, a poll still running then is given up, and `ActionTimeoutException`
-(with the last state in `$action`) comes instead. A failure before the limit
+(with the last state in `$action`) comes instead, also a little earlier when
+no further poll or retry fits. A failure before the limit
 that the retries do not solve is raised as usual.
 
 ```php

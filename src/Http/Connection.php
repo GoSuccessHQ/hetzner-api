@@ -38,6 +38,9 @@ final class Connection
     /** Seconds a transport's timer may end a request early, compared with this clock. */
     private const float TIMER_TOLERANCE = 0.01;
 
+    /** Seconds for one attempt before a deadline when the options set no timeout. */
+    private const float UNLIMITED_ATTEMPT = 60.0;
+
     private readonly string $baseUrl;
 
     private readonly Closure $sleep;
@@ -282,12 +285,11 @@ final class Connection
             throw new DeadlineException('No time is left for the request.');
         }
 
-        // A timeout of 0.0 means no limit.
-        if ($request->timeout !== null && $request->timeout > 0.0 && $request->timeout <= $left) {
-            return $request;
-        }
+        // A timeout of 0.0 means no limit. The transport then only gives up a stalled
+        // connection, which it no longer does once the request has a timeout.
+        $timeout = $request->timeout > 0.0 ? $request->timeout : self::UNLIMITED_ATTEMPT;
 
-        return new Request($request->method, $request->uri, $request->headers, $request->body, $left, $request->connectTimeout);
+        return new Request($request->method, $request->uri, $request->headers, $request->body, min($timeout, $left), $request->connectTimeout);
     }
 
     /**
